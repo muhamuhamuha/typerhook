@@ -71,11 +71,13 @@ def _combine_signatures(
   return first.replace(parameters = params)
 
 
-def with_extra_parameters(extra, *, drop: Sequence[str] = []):
+def with_extra_parameters(extra: Callable, *, drop: Optional[Sequence[str]] = None) -> Callable:
   """
   Append extra parameters to Typer command.
   """
   def wrapper(command):
+    nonlocal drop
+    drop = drop or []
 
     s0 = signature(extra)
     s1 = signature(command)
