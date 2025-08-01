@@ -1,13 +1,17 @@
-from typing import Sequence
 from inspect import Signature, Parameter, signature
 from operator import itemgetter
 from functools import wraps
 
-def merge_signatures(first: Signature,
-                     second: Signature, *,
-                     drop: Sequence[str] = []) -> Signature:
+from typing import Callable, NoReturn, Optional, Sequence
+
+def _combine_signatures(
+    first: Signature,
+    second: Signature,
+    *,
+    drop: Optional[Sequence[str]] = None,
+    ) -> Signature | NoReturn:
   """
-  Merge two signatures.
+  Combine two signatures.
   
   Returns a new signature where the parameters of the second signature have been
   injected in the first if they weren't already there (i.e. same name not found).
@@ -40,6 +44,8 @@ def merge_signatures(first: Signature,
   parameter with a default value, followed by non keyword or positional without
   default value. In this case, a ValueError will be raised.
   """
+  drop = drop or []
+
   params = dict(first.parameters)
 
   for n, p1 in second.parameters.items():
@@ -73,7 +79,7 @@ def with_extra_parameters(extra, *, drop: Sequence[str] = []):
 
     s0 = signature(extra)
     s1 = signature(command)
-    s2 = merge_signatures(s1, s0, drop = drop)
+    s2 = _combine_signatures(s1, s0, drop = drop)
 
     # Correct dispatch with variadic args and PO parameters would be more tricky.
     # Don't konw if we have such use cases with typer.
