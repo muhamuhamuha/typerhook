@@ -1,90 +1,14 @@
 import pytest
-
-import typer
 from typer.testing import CliRunner
 
-from inspect import signature
+import typer
 
-from typerhook import _combine_signatures, with_extra_parameters
+import typerhook
 
 from typing import Annotated
 
-class TestCombineSignatures:
-    """Test the combine_signatures function."""
 
-    def test_combined_empty_signatures(self):
-        """Test merging two empty signatures."""
-        def empty1(): pass
-        def empty2(): pass
-        
-        result = _combine_signatures(signature(empty1), signature(empty2))
-        assert len(result.parameters) == 0
-
-    def test_combined_no_overlap(self):
-        """Test merging signatures with no parameter overlap."""
-        def func1(a: int, b: str): pass
-        def func2(c: float, d: bool): pass
-        
-        result = _combine_signatures(signature(func1), signature(func2))
-        
-        param_names = list(result.parameters.keys())
-        assert param_names == ['a', 'b', 'c', 'd']
-        assert result.parameters['a'].annotation == int
-        assert result.parameters['c'].annotation == float
-
-    def test_combined_with_overlap_first_wins(self):
-        """Test that first signature parameters win in case of name collision."""
-        def func1(a: int, b: str): pass
-        def func2(a: float, c: bool): pass
-        
-        result = _combine_signatures(signature(func1), signature(func2))
-        
-        param_names = list(result.parameters.keys())
-        assert param_names == ['a', 'b', 'c']
-        assert result.parameters['a'].annotation == int  # First wins
-
-    def test_combined_with_ellipsis_default(self):
-        """Test that ellipsis defaults are replaced from second signature."""
-        def func1(a: int, b=...): pass
-        def func2(b: str = "default"): pass
-        
-        result = _combine_signatures(signature(func1), signature(func2))
-        
-        assert result.parameters['b'].default == "default"
-
-    def test_combined_with_empty_annotation(self):
-        """Test that empty annotations are replaced from second signature."""
-        def func1(a, b: str): pass
-        def func2(a: int): pass
-        
-        result = _combine_signatures(signature(func1), signature(func2))
-        
-        assert result.parameters['a'].annotation == int
-        assert result.parameters['b'].annotation == str
-
-    def test_combined_with_drop_parameter(self):
-        """Test that dropped parameters are excluded."""
-        def func1(a: int, b: str): pass
-        def func2(c: float, d: bool): pass
-        
-        result = _combine_signatures(signature(func1), signature(func2), drop=['d'])
-        
-        param_names = list(result.parameters.keys())
-        assert param_names == ['a', 'b', 'c']
-        assert 'd' not in result.parameters
-
-    def test_combined_with_defaults(self):
-        """Test merging with default values."""
-        def func1(a: int, b: str = "hello"): pass
-        def func2(c: float = 3.14): pass
-        
-        result = _combine_signatures(signature(func1), signature(func2))
-        
-        assert result.parameters['b'].default == "hello"
-        assert result.parameters['c'].default == 3.14
-
-
-class TestTyperIntegration:
+class TestDefaultParams:
     """Test the decorator with actual typer.Typer applications."""
     
     def setup_method(self):
@@ -105,7 +29,7 @@ class TestTyperIntegration:
             ctx.obj['verbose'] = verbose
         
         @app.command()
-        @with_extra_parameters(debug_params)
+        @typerhook.defaultparams(debug_params)
         def hello(
             ctx: typer.Context,
             name: Annotated[str, typer.Option(help="Name to greet")] = "World"
@@ -143,7 +67,7 @@ class TestTyperIntegration:
             ctx.obj['debug'] = debug
         
         @sub_app.command()
-        @with_extra_parameters(debug_params)
+        @typerhook.defaultparams(debug_params)
         def simple(ctx: typer.Context):
             debug_status = ctx.obj.get('debug', False)
             typer.echo(f"Simple command executed. Debug: {debug_status}")
@@ -172,7 +96,7 @@ class TestTyperIntegration:
             # internal parameter should be processed but dropped from command signature
         
         @app.command()
-        @with_extra_parameters(debug_params, drop=['internal'])
+        @typerhook.defaultparams(debug_params, drop=['internal'])
         def process(
             ctx: typer.Context,
             data: Annotated[str, typer.Argument(help="Data to process")]
@@ -201,7 +125,7 @@ class TestTyperIntegration:
             ctx.obj['config_file'] = config_file
         
         @app.command()
-        @with_extra_parameters(config_params)
+        @typerhook.defaultparams(config_params)
         def deploy(
             ctx: typer.Context,
             service: Annotated[str, typer.Argument(help="Service to deploy")],
@@ -232,7 +156,7 @@ class TestTyperIntegration:
             pass
         
         @app.command()
-        @with_extra_parameters(logging_params)
+        @typerhook.defaultparams(logging_params)
         def run(
             ctx: typer.Context,
             task: Annotated[str, typer.Argument(help="Task to run")]
@@ -258,13 +182,13 @@ class TestTyperIntegration:
             ctx.obj['verbose'] = verbose
         
         @app.command()
-        @with_extra_parameters(common_params)
+        @typerhook.defaultparams(common_params)
         def start(ctx: typer.Context):
             verbose = ctx.obj.get('verbose', False)
             typer.echo(f"Starting service. Verbose: {verbose}")
         
         @app.command()
-        @with_extra_parameters(common_params)
+        @typerhook.defaultparams(common_params)
         def stop(ctx: typer.Context):
             verbose = ctx.obj.get('verbose', False)
             typer.echo(f"Stopping service. Verbose: {verbose}")
@@ -297,7 +221,7 @@ class TestTyperIntegration:
             ctx.obj['port'] = port
         
         @user_app.command()
-        @with_extra_parameters(db_params)
+        @typerhook.defaultparams(db_params)
         def create(
             ctx: typer.Context,
             username: Annotated[str, typer.Argument(help="Username to create")]
@@ -326,7 +250,7 @@ class TestTyperIntegration:
             pass
         
         @app.command()
-        @with_extra_parameters(admin_params, drop=['admin_key'])
+        @typerhook.defaultparams(admin_params, drop=['admin_key'])
         def public_info(ctx: typer.Context):
             typer.echo("Public information accessed")
         
@@ -352,7 +276,7 @@ class TestTyperIntegration:
             ctx.obj['max_items'] = max_items
         
         @app.command()
-        @with_extra_parameters(validate_params)
+        @typerhook.defaultparams(validate_params)
         def process_items(
             ctx: typer.Context,
             items: Annotated[str, typer.Argument(help="Items to process")]
@@ -381,13 +305,13 @@ class TestTyperIntegration:
             ctx.obj['drop'] = drop
         
         @other_app.command()
-        @with_extra_parameters(debug_params, drop=('drop',))
+        @typerhook.defaultparams(debug_params, drop=('drop',))
         def ohman(ctx: typer.Context):
             debug_status = ctx.obj.get('debug', False)
             typer.echo(f'ohman executed, debug: {debug_status}')
         
         @app.command()
-        @with_extra_parameters(debug_params, drop=('drop',))
+        @typerhook.defaultparams(debug_params, drop=('drop',))
         def hello(
             ctx: typer.Context,
             name: Annotated[str, typer.Option()],
@@ -413,8 +337,3 @@ class TestTyperIntegration:
         result = self.runner.invoke(app, ["hello", "--name", "world", "--debug"])
         assert result.exit_code == 0
         assert "hello world, debug: True" in result.stdout
-
-
-
-if __name__ == "__main__":
-    pytest.main([__file__])
